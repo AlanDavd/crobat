@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"crobat/internal/domain"
 )
@@ -108,7 +109,7 @@ func (c *Caller) Call(ctx context.Context, j domain.Job) (r domain.Result) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-	r.HTTPStatus, r.Body = resp.StatusCode, string(body)
+	r.HTTPStatus, r.Body = resp.StatusCode, strings.ToValidUTF8(string(body), string(utf8.RuneError))
 	return r
 }
 
