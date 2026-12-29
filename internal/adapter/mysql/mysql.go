@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-sql-driver/mysql"
 
@@ -388,8 +389,12 @@ func (s *Store) saveResult(ctx context.Context, j *domain.Job, workerID string) 
 }
 
 func trunc(s string) string {
+	s = strings.ToValidUTF8(s, string(utf8.RuneError))
 	if len(s) > 1000 {
-		return s[:1000]
+		s = s[:1000]
+		for !utf8.ValidString(s) {
+			s = s[:len(s)-1]
+		}
 	}
 	return s
 }

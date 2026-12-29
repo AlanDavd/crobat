@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"crobat/internal/domain"
 )
@@ -66,6 +67,18 @@ func TestCallReportsNon2xx(t *testing.T) {
 	c, base := local(t, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "nope", 503) })
 	if r := c.Call(context.Background(), job(base)); r.OK() || r.HTTPStatus != 503 {
 		t.Fatalf("result = %+v", r)
+	}
+}
+
+func TestCallProducesValidUTF8Body(t *testing.T) {
+	body := append([]byte(strings.Repeat("a", 1023)), 0xe2)
+	c, base := local(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(body) })
+	r := c.Call(context.Background(), job(base))
+	if !utf8.ValidString(r.Body) {
+		t.Fatalf("body is not valid UTF-8: %q", r.Body)
+	}
+	if r.Body != strings.Repeat("a", 1023)+"\uFFFD" {
+		t.Fatalf("body = %q", r.Body)
 	}
 }
 

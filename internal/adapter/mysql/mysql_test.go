@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/go-sql-driver/mysql"
 
@@ -75,5 +76,28 @@ func TestRetryDeadlock(t *testing.T) {
 	other := errors.New("syntax error")
 	if _, err := retryDeadlock(func() (int, error) { calls++; return 0, other }); err != other || calls != 1 {
 		t.Fatalf("other errors must not be retried: calls=%d", calls)
+	}
+}
+
+func TestTruncPreservesValidUTF8(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"short", "hello", "hello"},
+		{"ascii limit", string(bytes.Repeat([]byte("a"), 1000)), string(bytes.Repeat([]byte("a"), 1000))},
+		{"ascii over", string(bytes.Repeat([]byte("a"), 1005)), string(bytes.Repeat([]byte("a"), 1000))},
+		{"boundary rune kept", string(bytes.Repeat([]byte("a"), 997)) + "€tail", string(bytes.Repeat([]byte("a"), 997)) + "€"},
+		{"boundary rune dropped", string(bytes.Repeat([]byte("a"), 999)) + "€tail", string(bytes.Repeat([]byte("a"), 999))},
+		{"invalid bytes", "\xff\xfehello", "\uFFFDhello"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := trunc(tt.in)
+			if !utf8.ValidString(got) || len(got) > 1000 || got != tt.want {
+				t.Fatalf("trunc() = %q (len %d), want %q (len %d)", got, len(got), tt.want, len(tt.want))
+			}
+		})
 	}
 }
